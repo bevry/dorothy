@@ -79,22 +79,19 @@ if command -v ssh-agent >/dev/null 2>&1; then
 	fi
 	# setting `SSH_ASKPASS_REQUIRE` to `prefer` voids TTY responses
 
-	# check if the agent is still running
-	if [ -n "${SSH_AGENT_PID-}" ] && ! kill -0 "$SSH_AGENT_PID" >/dev/null 2>&1; then
-		SSH_AGENT_PID=''
-	fi
-
-	# (re)start the ssh agent if the inherited one crashed
-	if [ -z "${SSH_AUTH_SOCK-}" ] || [ -z "${SSH_AGENT_PID-}" ]; then
+	# (re)start the ssh agent if no inherited one is reachable, such as when it crashed
+	# keep a reachable one even without SSH_AGENT_PID, such as gnome-keyring's
+	# `ssh-add -l` exits 2 only when no agent can be reached
+	ssh-add -l >/dev/null 2>&1
+	if [ "$?" -eq 2 ]; then
 		eval "$(ssh-agent -s)" >/dev/null 2>&1
-	fi
 
-	# shutdown the ssh-agent when our shell exits
-	on_ssh_finish() {
-		# killall ssh-agent
-		eval "$(ssh-agent -k)" >/dev/null 2>&1
-	}
-	trap on_ssh_finish EXIT
+		# shutdown the ssh-agent we started when our shell exits
+		on_ssh_finish() {
+			eval "$(ssh-agent -k)" >/dev/null 2>&1
+		}
+		trap on_ssh_finish EXIT
+	fi
 fi
 
 # =====================================
